@@ -1,0 +1,116 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Conversation {
+  id        String   @id @default(cuid())
+  userId    String
+  title     String   @default("New Conversation")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  deletedAt DateTime?
+
+  messages        Message[]
+  conversationContext ConversationContext?
+
+  @@index([userId])
+  @@index([deletedAt])
+}
+
+model Message {
+  id              String   @id @default(cuid())
+  conversationId  String
+  role            String   // "user" or "assistant"
+  content         String
+  agentType       String?  // "support", "order", "billing", "router", or null
+  createdAt       DateTime @default(now())
+
+  conversation    Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId])
+  @@index([role])
+}
+
+model ConversationContext {
+  id              String   @id @default(cuid())
+  conversationId  String   @unique
+  lastAgentType   String?  // Track which agent was last used
+  tokenCount      Int      @default(0)
+  summary         String?  // For token compaction
+  updatedAt       DateTime @updatedAt
+
+  conversation    Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+}
+
+model Order {
+  id              String   @id @default(cuid())
+  userId          String
+  orderNumber     String   @unique
+  status          String   // "pending", "processing", "shipped", "delivered", "cancelled"
+  totalPrice      Float
+  items           String   // JSON array of items
+  trackingNumber  String?
+  estimatedDelivery DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([userId])
+  @@index([orderNumber])
+}
+
+model Payment {
+  id              String   @id @default(cuid())
+  userId          String
+  amount          Float
+  currency        String   @default("USD")
+  status          String   // "pending", "completed", "failed", "refunded"
+  paymentMethod   String   // "credit_card", "debit_card", "paypal"
+  transactionId   String   @unique
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  invoices        Invoice[]
+
+  @@index([userId])
+  @@index([transactionId])
+}
+
+model Invoice {
+  id              String   @id @default(cuid())
+  invoiceNumber   String   @unique
+  userId          String
+  paymentId       String
+  amount          Float
+  dueDate         DateTime
+  issuedDate      DateTime @default(now())
+  status          String   // "draft", "sent", "paid", "overdue", "cancelled"
+  items           String   // JSON array of items
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  payment         Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceNumber])
+  @@index([userId])
+}
+
+model Refund {
+  id              String   @id @default(cuid())
+  paymentId       String
+  orderId         String?
+  amount          Float
+  reason          String
+  status          String   // "pending", "approved", "rejected", "completed"
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([paymentId])
+}
